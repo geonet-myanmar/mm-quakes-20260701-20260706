@@ -1,0 +1,1479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Myanmar Seismicity Tracker - Recent Earthquakes Map</title>
+  
+  <!-- SEO & Description Meta -->
+  <meta name="description" content="An interactive web map tracking recent earthquakes in Myanmar, showing magnitude, epicenter location, depth, and regional tectonic context.">
+  <meta name="keywords" content="Myanmar, Earthquake, Seismicity, Sagaing Fault, Interactive Map, Leaflet">
+  
+  <!-- Google Fonts: Outfit & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  
+  <style>
+    :root {
+      --bg-primary: #090d16;
+      --bg-secondary: #0f172a;
+      --bg-card: rgba(30, 41, 59, 0.45);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #6366f1;
+      --accent-glow: rgba(99, 102, 241, 0.2);
+      
+      --mag-high: #f43f5e;
+      --mag-med-high: #fb923c;
+      --mag-med: #fbbf24;
+      --mag-low: #10b981;
+      
+      --font-title: 'Outfit', sans-serif;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .dashboard {
+      display: flex;
+      width: 100%;
+      height: 100vh;
+      position: relative;
+    }
+
+    /* Sidebar Styling */
+    .sidebar {
+      width: 420px;
+      background-color: var(--bg-secondary);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      z-index: 10;
+      flex-shrink: 0;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .sidebar-header {
+      padding: 24px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-container {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px rgba(99, 102, 241, 0.4);
+      color: #fff;
+    }
+
+    .logo-container i {
+      width: 22px;
+      height: 22px;
+    }
+
+    .header-text {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .sidebar-title {
+      font-family: var(--font-title);
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      background: linear-gradient(to right, #fff, #94a3b8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.2;
+    }
+
+    .sidebar-subtitle {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-top: 2px;
+      font-weight: 600;
+    }
+
+    .sidebar-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Custom Scrollbar */
+    .sidebar-content::-webkit-scrollbar {
+      width: 6px;
+    }
+    .sidebar-content::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .sidebar-content::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 3px;
+    }
+    .sidebar-content::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.25);
+    }
+
+    /* Stats Section */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      backdrop-filter: blur(10px);
+    }
+
+    .stat-card:hover {
+      border-color: rgba(99, 102, 241, 0.3);
+      transform: translateY(-2px);
+    }
+
+    .stat-icon {
+      margin-bottom: 6px;
+      color: var(--accent);
+      width: 18px;
+      height: 18px;
+    }
+
+    .stat-value {
+      font-family: var(--font-title);
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .stat-label {
+      font-size: 0.62rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      margin-top: 2px;
+      letter-spacing: 0.5px;
+      white-space: nowrap;
+    }
+
+    /* Filters Card */
+    .filter-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      backdrop-filter: blur(10px);
+    }
+
+    .filter-title {
+      font-family: var(--font-title);
+      font-size: 0.9rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-primary);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: 8px;
+    }
+
+    .filter-title i {
+      width: 16px;
+      height: 16px;
+      color: var(--accent);
+    }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-box i {
+      position: absolute;
+      left: 12px;
+      color: var(--text-muted);
+      pointer-events: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    .search-input {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px 12px 10px 38px;
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: 0.85rem;
+      transition: all 0.2s ease;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-glow);
+    }
+
+    .filter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .filter-label-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .filter-value {
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .slider-input {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.8);
+      outline: none;
+      transition: opacity .2s;
+    }
+
+    .slider-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      box-shadow: 0 0 8px var(--accent);
+      transition: transform 0.1s ease;
+    }
+
+    .slider-input::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+
+    .reset-btn {
+      background: rgba(99, 102, 241, 0.1);
+      border: 1px solid rgba(99, 102, 241, 0.2);
+      color: var(--text-primary);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-family: var(--font-body);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+      margin-top: 4px;
+    }
+
+    .reset-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+    }
+
+    .reset-btn i {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Quakes List Header & List */
+    .list-section-header {
+      font-family: var(--font-title);
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 2px;
+    }
+
+    .results-count {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-weight: 500;
+    }
+
+    .quake-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quake-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 14px;
+      cursor: pointer;
+      display: flex;
+      gap: 14px;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      backdrop-filter: blur(10px);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .quake-card::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 4px;
+      background-color: transparent;
+      transition: background-color 0.2s ease;
+    }
+
+    .quake-card:hover {
+      background: rgba(30, 41, 59, 0.65);
+      border-color: rgba(255, 255, 255, 0.15);
+      transform: translateX(4px);
+    }
+
+    .quake-card.selected {
+      background: rgba(99, 102, 241, 0.1);
+      border-color: rgba(99, 102, 241, 0.45);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    }
+
+    .quake-card.selected::before {
+      background-color: var(--accent);
+    }
+
+    .mag-badge-container {
+      display: flex;
+      align-items: flex-start;
+      margin-top: 2px;
+    }
+
+    .mag-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-title);
+      font-weight: 700;
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .mag-val {
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+
+    .mag-lbl {
+      font-size: 0.52rem;
+      opacity: 0.85;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+
+    /* Color classes for magnitude levels */
+    .mag-badge-level-4 {
+      background: linear-gradient(135deg, #f43f5e, #be123c);
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.35);
+    }
+    .mag-badge-level-3 {
+      background: linear-gradient(135deg, #fb923c, #c2410c);
+      box-shadow: 0 0 10px rgba(251, 146, 60, 0.35);
+    }
+    .mag-badge-level-2 {
+      background: linear-gradient(135deg, #fbbf24, #b45309);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
+    }
+    .mag-badge-level-1 {
+      background: linear-gradient(135deg, #10b981, #047857);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.35);
+    }
+
+    .quake-info {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .quake-region-en {
+      font-family: var(--font-title);
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .quake-region-th {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      line-height: 1.25;
+    }
+
+    .quake-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 12px;
+      margin-top: 6px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .meta-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .meta-item i {
+      width: 12px;
+      height: 12px;
+      color: var(--text-muted);
+    }
+
+    .meta-value {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* Map Area Styling */
+    .map-area {
+      flex: 1;
+      height: 100vh;
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background-color: #0b0f19;
+    }
+
+    /* Custom Floating Controls on Map */
+    .map-controls {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      z-index: 1000;
+      display: flex;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .map-ctrl-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .map-ctrl-btn:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .map-ctrl-btn.active {
+      color: #fff;
+      background: var(--accent);
+      box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+    }
+
+    .map-ctrl-btn i {
+      width: 14px;
+      height: 14px;
+    }
+
+    /* Custom Legend Control */
+    .legend-control {
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 12px 16px;
+      color: var(--text-primary);
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      min-width: 180px;
+    }
+
+    .legend-title {
+      font-family: var(--font-title);
+      font-weight: 700;
+      font-size: 0.8rem;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+      padding-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-title i {
+      width: 12px;
+      height: 12px;
+      color: var(--accent);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .legend-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .legend-color {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .legend-dash {
+      width: 16px;
+      height: 2px;
+      border-top: 2px dashed #ec4899;
+      flex-shrink: 0;
+    }
+
+    .legend-label {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    /* Custom Leaflet Tooltip & Popups override */
+    .custom-tooltip {
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      border-radius: 6px;
+      padding: 4px 8px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+    }
+
+    .leaflet-popup-content-wrapper {
+      background: rgba(15, 23, 42, 0.9) !important;
+      color: #f8fafc !important;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6);
+      padding: 4px;
+    }
+
+    .leaflet-popup-tip {
+      background: rgba(15, 23, 42, 0.9) !important;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .leaflet-container a.leaflet-popup-close-button {
+      color: #94a3b8 !important;
+      padding: 12px 12px 0 0 !important;
+    }
+
+    .leaflet-container a.leaflet-popup-close-button:hover {
+      color: #f8fafc !important;
+    }
+
+    .popup-btn {
+      margin-top: 10px;
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--accent);
+      border: none;
+      border-radius: 6px;
+      color: white;
+      font-family: var(--font-title);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .popup-btn:hover {
+      background: #4f46e5;
+      box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+    }
+
+    .popup-btn i {
+      width: 12px;
+      height: 12px;
+    }
+
+    /* Pulsing Epicenter Marker Styling */
+    .custom-marker-icon {
+      background: transparent;
+      border: none;
+    }
+
+    .pulsing-marker {
+      position: relative;
+      border-radius: 50%;
+      background-color: var(--marker-color);
+      box-shadow: 0 0 10px var(--marker-color);
+      transform: translate(-50%, -50%);
+      width: 100%;
+      height: 100%;
+    }
+
+    .pulsing-marker::after {
+      content: '';
+      position: absolute;
+      top: -100%;
+      left: -100%;
+      width: 300%;
+      height: 300%;
+      border-radius: 50%;
+      border: 2px solid var(--marker-color);
+      opacity: 0;
+      animation: pulse 2.2s infinite cubic-bezier(0.215, 0.610, 0.355, 1);
+      box-sizing: border-box;
+      pointer-events: none;
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: scale(0.33);
+        opacity: 0.9;
+      }
+      80% {
+        opacity: 0.1;
+      }
+      100% {
+        transform: scale(1.3);
+        opacity: 0;
+      }
+    }
+
+    /* Layout overrides for standard Leaflet bars */
+    .leaflet-bar {
+      border: 1px solid var(--border-color) !important;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+      border-radius: 8px !important;
+      overflow: hidden;
+    }
+
+    .leaflet-bar a {
+      background-color: rgba(15, 23, 42, 0.9) !important;
+      color: var(--text-primary) !important;
+      border-bottom: 1px solid var(--border-color) !important;
+      transition: all 0.2s ease;
+    }
+
+    .leaflet-bar a:hover {
+      background-color: var(--accent) !important;
+      color: #fff !important;
+    }
+
+    .empty-state {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      background: var(--bg-card);
+      border: 1px dashed var(--border-color);
+      border-radius: 12px;
+    }
+
+    .empty-state i {
+      width: 36px;
+      height: 36px;
+      opacity: 0.5;
+    }
+
+    /* Mobile responsive layout */
+    @media (max-width: 900px) {
+      .dashboard {
+        flex-direction: column-reverse;
+      }
+      .sidebar {
+        width: 100%;
+        height: 45vh;
+        border-right: none;
+        border-top: 1px solid var(--border-color);
+      }
+      .map-area {
+        height: 55vh;
+      }
+      .map-controls {
+        top: 10px;
+        right: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="dashboard" role="main">
+    <!-- Sidebar Panel -->
+    <section class="sidebar" aria-label="Earthquake Information and Filters">
+      <header class="sidebar-header">
+        <div class="logo-container">
+          <i data-lucide="activity"></i>
+        </div>
+        <div class="header-text">
+          <h1 class="sidebar-title">Myanmar Seismicity</h1>
+          <span class="sidebar-subtitle">Tectonic Tracker</span>
+        </div>
+      </header>
+
+      <div class="sidebar-content">
+        <!-- Stats Row -->
+        <div class="stats-grid">
+          <div class="stat-card" title="Total active earthquakes loaded">
+            <i data-lucide="list" class="stat-icon"></i>
+            <span class="stat-value" id="stat-total">12</span>
+            <span class="stat-label">Total Events</span>
+          </div>
+          <div class="stat-card" title="Maximum magnitude among loaded events">
+            <i data-lucide="zap" class="stat-icon" style="color: var(--mag-high);"></i>
+            <span class="stat-value" id="stat-max-mag">3.6</span>
+            <span class="stat-label">Max Mag</span>
+          </div>
+          <div class="stat-card" title="Average depth of loaded events">
+            <i data-lucide="chevrons-down" class="stat-icon" style="color: #60a5fa;"></i>
+            <span class="stat-value" id="stat-avg-depth">7.9 km</span>
+            <span class="stat-label">Avg Depth</span>
+          </div>
+        </div>
+
+        <!-- Filters Box -->
+        <div class="filter-card">
+          <h2 class="filter-title">
+            <i data-lucide="sliders-horizontal"></i> Filters
+          </h2>
+          
+          <div class="search-box">
+            <i data-lucide="search"></i>
+            <input type="text" id="search-input" class="search-input" placeholder="Search region or time..." aria-label="Search earthquakes by region or date">
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label-row">
+              <label for="mag-slider">Min Magnitude</label>
+              <span id="mag-value-label" class="filter-value">1.5</span>
+            </div>
+            <input type="range" id="mag-slider" class="slider-input" min="1.5" max="4.0" step="0.1" value="1.5" aria-valuemin="1.5" aria-valuemax="4.0">
+          </div>
+
+          <div class="filter-group">
+            <div class="filter-label-row">
+              <label for="depth-slider">Max Depth</label>
+              <span id="depth-value-label" class="filter-value">15 km</span>
+            </div>
+            <input type="range" id="depth-slider" class="slider-input" min="1" max="15" step="1" value="15" aria-valuemin="1" aria-valuemax="15">
+          </div>
+
+          <button id="reset-btn" class="reset-btn" aria-label="Reset all filters">
+            <i data-lucide="rotate-ccw"></i> Reset Filters
+          </button>
+        </div>
+
+        <!-- Quakes List Container -->
+        <div>
+          <div class="list-section-header">
+            <h3>Recent Activity</h3>
+            <span id="results-count" class="results-count">12 shown</span>
+          </div>
+          
+          <div id="quake-list" class="quake-list" aria-live="polite">
+            <!-- Dynamic Quake Cards -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Map View Area -->
+    <section class="map-area" aria-label="Interactive Map View">
+      <!-- Floating Map Styles Controls -->
+      <div class="map-controls" role="group" aria-label="Base Map Styles">
+        <button class="map-ctrl-btn active" data-style="dark" id="ctrl-dark" aria-pressed="true">
+          <i data-lucide="moon"></i> Dark
+        </button>
+        <button class="map-ctrl-btn" data-style="light" id="ctrl-light" aria-pressed="false">
+          <i data-lucide="sun"></i> Light
+        </button>
+        <button class="map-ctrl-btn" data-style="satellite" id="ctrl-satellite" aria-pressed="false">
+          <i data-lucide="layers"></i> Satellite
+        </button>
+      </div>
+
+      <!-- Leaflet Map Div -->
+      <div id="map"></div>
+    </section>
+  </main>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  
+  <!-- Tectonic Lineament GeoJSON Data -->
+  <script src="tectonic_data.js"></script>
+  
+  <script>
+    // Myanmar Earthquake Dataset derived from Screenshot 2026-07-05 100309.png
+    const earthquakeData = [
+      {
+        id: 1,
+        time: "2026-07-06 20:36:15",
+        timeUtc: "2026-07-06 13:36:15 UTC",
+        magnitude: 2.2,
+        lat: 20.019,
+        lng: 97.913,
+        depth: 3,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 2,
+        time: "2026-07-06 19:19:16",
+        timeUtc: "2026-07-06 12:19:16 UTC",
+        magnitude: 3.3,
+        lat: 21.621,
+        lng: 95.988,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 3,
+        time: "2026-07-05 02:12:38",
+        timeUtc: "2026-07-04 19:12:38 UTC",
+        magnitude: 3.6,
+        lat: 16.457,
+        lng: 95.366,
+        depth: 3,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 4,
+        time: "2026-07-04 18:19:34",
+        timeUtc: "2026-07-04 11:19:34 UTC",
+        magnitude: 2.9,
+        lat: 21.19,
+        lng: 95.73,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 5,
+        time: "2026-07-04 07:21:12",
+        timeUtc: "2026-07-04 00:21:12 UTC",
+        magnitude: 3.5,
+        lat: 16.636,
+        lng: 96.469,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 6,
+        time: "2026-07-03 20:39:34",
+        timeUtc: "2026-07-03 13:39:34 UTC",
+        magnitude: 2.9,
+        lat: 22.438,
+        lng: 96.353,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 7,
+        time: "2026-07-03 16:09:01",
+        timeUtc: "2026-07-03 09:09:01 UTC",
+        magnitude: 3.6,
+        lat: 21.594,
+        lng: 100.091,
+        depth: 10,
+        regionEn: "Myanmar - China Border Region",
+        regionTh: "พรมแดนประเทศเมียนมา - ประเทศจีน"
+      },
+      {
+        id: 8,
+        time: "2026-07-03 12:16:24",
+        timeUtc: "2026-07-03 05:16:24 UTC",
+        magnitude: 2.1,
+        lat: 19.933,
+        lng: 98.049,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 9,
+        time: "2026-07-03 06:46:51",
+        timeUtc: "2026-07-02 23:46:51 UTC",
+        magnitude: 2.7,
+        lat: 20.341,
+        lng: 98.073,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 10,
+        time: "2026-07-03 02:16:16",
+        timeUtc: "2026-07-02 19:16:16 UTC",
+        magnitude: 1.8,
+        lat: 20.175,
+        lng: 97.933,
+        depth: 5,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 11,
+        time: "2026-07-02 23:37:11",
+        timeUtc: "2026-07-02 16:37:11 UTC",
+        magnitude: 1.7,
+        lat: 19.954,
+        lng: 97.837,
+        depth: 3,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 12,
+        time: "2026-07-02 21:43:32",
+        timeUtc: "2026-07-02 14:43:32 UTC",
+        magnitude: 2.4,
+        lat: 17.011,
+        lng: 96.518,
+        depth: 10,
+        regionEn: "Near South Coast of Myanmar",
+        regionTh: "ใกล้ชายฝั่งทางตอนใต้ของประเทศเมียนมา"
+      },
+      {
+        id: 13,
+        time: "2026-07-02 21:17:25",
+        timeUtc: "2026-07-02 14:17:25 UTC",
+        magnitude: 2.0,
+        lat: 19.928,
+        lng: 97.745,
+        depth: 5,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 14,
+        time: "2026-07-01 23:48:20",
+        timeUtc: "2026-07-01 16:48:20 UTC",
+        magnitude: 2.0,
+        lat: 19.966,
+        lng: 97.806,
+        depth: 3,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      },
+      {
+        id: 15,
+        time: "2026-07-01 16:05:43",
+        timeUtc: "2026-07-01 09:05:43 UTC",
+        magnitude: 2.4,
+        lat: 20.574,
+        lng: 98.414,
+        depth: 10,
+        regionEn: "Myanmar",
+        regionTh: "ประเทศเมียนมา"
+      }
+    ];
+
+
+
+    // Initialize Map
+    const initialCenter = [19.5, 97.2];
+    const initialZoom = 6;
+    const map = L.map('map', {
+      zoomControl: false // Add it later in standard top-left/top-right style
+    }).setView(initialCenter, initialZoom);
+
+    // Zoom control
+    L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+    // Map Base Layers
+    const baseLayers = {
+      dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      }),
+      light: L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+      }),
+      satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+      })
+    };
+
+    // Load Default Base Layer
+    let activeLayer = baseLayers.dark;
+    activeLayer.addTo(map);
+
+    // Base Layer Toggle UI Controller
+    document.querySelectorAll('.map-ctrl-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const target = e.currentTarget;
+        const style = target.getAttribute('data-style');
+        
+        document.querySelectorAll('.map-ctrl-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-pressed', 'false');
+        });
+        target.classList.add('active');
+        target.setAttribute('aria-pressed', 'true');
+        
+        map.removeLayer(activeLayer);
+        activeLayer = baseLayers[style];
+        activeLayer.addTo(map);
+      });
+    });
+
+    // Draw the Tectonic Lineaments from the loaded GeoJSON (unclassified as requested)
+    if (typeof tectonicData !== 'undefined') {
+      L.geoJSON(tectonicData, {
+        style: function(feature) {
+          return {
+            color: '#ec4899', // uniform pink/rose color representing tectonic lineaments
+            weight: 1.5,
+            opacity: 0.75,
+            dashArray: '4, 4'
+          };
+        },
+        onEachFeature: function(feature, layer) {
+          if (feature.properties && feature.properties.NAME) {
+            layer.bindTooltip(feature.properties.NAME, {
+              sticky: true,
+              className: 'custom-tooltip'
+            });
+          } else {
+            layer.bindTooltip("Tectonic Lineament", {
+              sticky: true,
+              className: 'custom-tooltip'
+            });
+          }
+        }
+      }).addTo(map);
+    }
+
+    // Magnitude visual rules
+    function getMarkerColor(mag) {
+      if (mag >= 3.5) return 'var(--mag-high)';
+      if (mag >= 3.0) return 'var(--mag-med-high)';
+      if (mag >= 2.5) return 'var(--mag-med)';
+      return 'var(--mag-low)';
+    }
+
+    function getMarkerSize(mag) {
+      // Scale circle size based on magnitude
+      return Math.max(12, mag * 4.5);
+    }
+
+    function getMagBadgeClass(mag) {
+      if (mag >= 3.5) return 'mag-badge-level-4';
+      if (mag >= 3.0) return 'mag-badge-level-3';
+      if (mag >= 2.5) return 'mag-badge-level-2';
+      return 'mag-badge-level-1';
+    }
+
+    // References to map markers and active selected ID
+    const markerInstances = {};
+    let selectedQuakeId = null;
+
+    // Initialize map overlay layers
+    const markerGroup = L.layerGroup().addTo(map);
+
+    // Global Zoom function for popups
+    window.zoomToEpicenter = function(lat, lng) {
+      map.setView([lat, lng], 10, {
+        animate: true,
+        duration: 1.2
+      });
+    };
+
+    // Filter parameters
+    let searchFilterText = "";
+    let minMagnitudeFilter = 1.5;
+    let maxDepthFilter = 15;
+
+    // Filter controls DOM binding
+    const searchInput = document.getElementById('search-input');
+    const magSlider = document.getElementById('mag-slider');
+    const depthSlider = document.getElementById('depth-slider');
+    
+    const magValLabel = document.getElementById('mag-value-label');
+    const depthValLabel = document.getElementById('depth-value-label');
+    
+    const resetBtn = document.getElementById('reset-btn');
+    const quakeListContainer = document.getElementById('quake-list');
+    const resultsCountEl = document.getElementById('results-count');
+    
+    // Stats elements
+    const statTotalEl = document.getElementById('stat-total');
+    const statMaxMagEl = document.getElementById('stat-max-mag');
+    const statAvgDepthEl = document.getElementById('stat-avg-depth');
+
+    // UI functions
+    function selectQuake(id, panToMap = false) {
+      if (selectedQuakeId === id) return;
+
+      // Deselect old card
+      if (selectedQuakeId) {
+        const prevCard = document.getElementById(`quake-card-${selectedQuakeId}`);
+        if (prevCard) prevCard.classList.remove('selected');
+      }
+
+      selectedQuakeId = id;
+      
+      const newCard = document.getElementById(`quake-card-${id}`);
+      if (newCard) {
+        newCard.classList.add('selected');
+        newCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+
+      const activeMarker = markerInstances[id];
+      if (activeMarker) {
+        if (panToMap) {
+          map.setView(activeMarker.getLatLng(), 8, {
+            animate: true,
+            duration: 1.0
+          });
+        }
+        setTimeout(() => {
+          activeMarker.openPopup();
+        }, panToMap ? 550 : 50);
+      }
+    }
+
+    function renderQuakeList(data) {
+      quakeListContainer.innerHTML = "";
+      
+      if (data.length === 0) {
+        quakeListContainer.innerHTML = `
+          <div class="empty-state">
+            <i data-lucide="info"></i>
+            <p>No earthquakes match the current filters.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      data.forEach(quake => {
+        const card = document.createElement('div');
+        card.className = `quake-card ${selectedQuakeId === quake.id ? 'selected' : ''}`;
+        card.id = `quake-card-${quake.id}`;
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        
+        const badgeClass = getMagBadgeClass(quake.magnitude);
+        
+        card.innerHTML = `
+          <div class="mag-badge-container">
+            <div class="mag-badge ${badgeClass}">
+              <span class="mag-val">${quake.magnitude.toFixed(1)}</span>
+              <span class="mag-lbl">Mag</span>
+            </div>
+          </div>
+          <div class="quake-info">
+            <div class="quake-region-en">${quake.regionEn}</div>
+            <div class="quake-region-th">${quake.regionTh}</div>
+            <div class="quake-meta">
+              <div class="meta-item">
+                <i data-lucide="clock"></i>
+                <span>${quake.time.split(' ')[1]}</span>
+              </div>
+              <div class="meta-item">
+                <i data-lucide="calendar"></i>
+                <span>${quake.time.split(' ')[0]}</span>
+              </div>
+              <div class="meta-item">
+                <i data-lucide="arrow-down"></i>
+                <span>Depth: <span class="meta-value">${quake.depth} km</span></span>
+              </div>
+            </div>
+          </div>
+        `;
+
+        // Card Event Listeners
+        const selectHandler = () => selectQuake(quake.id, true);
+        card.addEventListener('click', selectHandler);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            selectHandler();
+          }
+        });
+
+        quakeListContainer.appendChild(card);
+      });
+
+      lucide.createIcons();
+    }
+
+    function renderMapMarkers(data) {
+      // Clear previous markers
+      markerGroup.clearLayers();
+      
+      data.forEach(quake => {
+        const markerColor = getMarkerColor(quake.magnitude);
+        const markerSize = getMarkerSize(quake.magnitude);
+        
+        // Define Custom DivIcon for glowing/pulsing effect
+        const icon = L.divIcon({
+          html: `<div class="pulsing-marker" style="--marker-color: ${markerColor};"></div>`,
+          className: 'custom-marker-icon',
+          iconSize: [markerSize, markerSize],
+          iconAnchor: [markerSize / 2, markerSize / 2]
+        });
+
+        // Popup Content
+        const popupContent = `
+          <div style="font-family: 'Inter', sans-serif; min-width: 200px; padding: 4px 2px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">
+              <span style="font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 1.15rem; color: ${markerColor}">Magnitude ${quake.magnitude.toFixed(1)}</span>
+            </div>
+            <div style="font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 0.95rem; color: #fff; margin-bottom: 2px;">${quake.regionEn}</div>
+            <div style="font-size: 0.75rem; color: var(--text-secondary); margin-bottom: 8px;">${quake.regionTh}</div>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 0.72rem; color: #94a3b8; margin-bottom: 10px;">
+              <div>Depth: <strong style="color: #f8fafc">${quake.depth} km</strong></div>
+              <div>Coords: <strong style="color: #f8fafc">${quake.lat}°N, ${quake.lng}°E</strong></div>
+            </div>
+            
+            <div style="font-size: 0.68rem; color: var(--text-muted); line-height: 1.3;">
+              <div>Local: <span style="color: #f8fafc">${quake.time}</span></div>
+              <div>UTC: <span style="color: #f8fafc">${quake.timeUtc}</span></div>
+            </div>
+            
+            <button onclick="zoomToEpicenter(${quake.lat}, ${quake.lng})" class="popup-btn" aria-label="Zoom in closer to epicenter">
+              <i data-lucide="zoom-in"></i> Focus Epicenter
+            </button>
+          </div>
+        `;
+
+        const marker = L.marker([quake.lat, quake.lng], { icon: icon }).addTo(markerGroup);
+        marker.bindPopup(popupContent);
+        
+        // Marker event hooks
+        marker.on('click', () => {
+          selectQuake(quake.id, false);
+        });
+
+        // Store reference
+        markerInstances[quake.id] = marker;
+      });
+    }
+
+    function calculateStats(data) {
+      const totalCount = data.length;
+      let maxMag = 0.0;
+      let avgDepth = 0.0;
+      
+      if (totalCount > 0) {
+        maxMag = Math.max(...data.map(q => q.magnitude));
+        const totalDepth = data.reduce((sum, q) => sum + q.depth, 0);
+        avgDepth = (totalDepth / totalCount).toFixed(1);
+      }
+
+      statTotalEl.textContent = totalCount;
+      statMaxMagEl.textContent = totalCount > 0 ? maxMag.toFixed(1) : "-";
+      statAvgDepthEl.textContent = totalCount > 0 ? `${avgDepth} km` : "-";
+      
+      resultsCountEl.textContent = `${totalCount} shown`;
+    }
+
+    // Main Filter Pipeline
+    function runFilters() {
+      const filtered = earthquakeData.filter(quake => {
+        const matchesSearch = 
+          quake.regionEn.toLowerCase().includes(searchFilterText.toLowerCase()) ||
+          quake.regionTh.toLowerCase().includes(searchFilterText.toLowerCase()) ||
+          quake.time.includes(searchFilterText);
+        
+        const matchesMag = quake.magnitude >= minMagnitudeFilter;
+        const matchesDepth = quake.depth <= maxDepthFilter;
+        
+        return matchesSearch && matchesMag && matchesDepth;
+      });
+
+      renderQuakeList(filtered);
+      renderMapMarkers(filtered);
+      calculateStats(filtered);
+    }
+
+    // Set up Custom Legend
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = function() {
+      const div = L.DomUtil.create('div', 'legend-control');
+      div.innerHTML = `
+        <div class="legend-title">
+          <i data-lucide="info"></i> Legend
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: var(--mag-high); box-shadow: 0 0 4px var(--mag-high);"></span>
+          <span class="legend-label">M &ge; 3.5 (Significant)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: var(--mag-med-high); box-shadow: 0 0 4px var(--mag-med-high);"></span>
+          <span class="legend-label">M 3.0 &ndash; 3.4 (Moderate)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: var(--mag-med); box-shadow: 0 0 4px var(--mag-med);"></span>
+          <span class="legend-label">M 2.5 &ndash; 2.9 (Minor)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-color" style="background: var(--mag-low); box-shadow: 0 0 4px var(--mag-low);"></span>
+          <span class="legend-label">M &lt; 2.5 (Micro)</span>
+        </div>
+        <div class="legend-item" style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.05);">
+          <span class="legend-dash"></span>
+          <span class="legend-label">Tectonic Lineaments</span>
+        </div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    // Initial icon creation for items inside leaflet controls
+    lucide.createIcons();
+
+    // Event Listeners for controls
+    searchInput.addEventListener('input', (e) => {
+      searchFilterText = e.target.value;
+      runFilters();
+    });
+
+    magSlider.addEventListener('input', (e) => {
+      minMagnitudeFilter = parseFloat(e.target.value);
+      magValLabel.textContent = minMagnitudeFilter.toFixed(1);
+      runFilters();
+    });
+
+    depthSlider.addEventListener('input', (e) => {
+      maxDepthFilter = parseInt(e.target.value);
+      depthValLabel.textContent = `${maxDepthFilter} km`;
+      runFilters();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      searchFilterText = "";
+      minMagnitudeFilter = 1.5;
+      maxDepthFilter = 15;
+      
+      searchInput.value = "";
+      magSlider.value = 1.5;
+      depthSlider.value = 15;
+      
+      magValLabel.textContent = "1.5";
+      depthValLabel.textContent = "15 km";
+      
+      // Clear selection
+      if (selectedQuakeId) {
+        const prevCard = document.getElementById(`quake-card-${selectedQuakeId}`);
+        if (prevCard) prevCard.classList.remove('selected');
+        selectedQuakeId = null;
+      }
+      
+      // Recenter Map
+      map.setView(initialCenter, initialZoom);
+      
+      runFilters();
+    });
+
+    // Run initial data bind
+    runFilters();
+  </script>
+</body>
+</html>
